@@ -5,7 +5,12 @@ class Settings:
     """Environment-driven settings. Defaults are for local development only."""
 
     def __init__(self) -> None:
-        self.database_url: str = os.environ.get("DATABASE_URL", "sqlite:///./study_circle.db")
+        database_url = os.environ.get("DATABASE_URL", "sqlite:///./study_circle.db")
+        if database_url.startswith("postgres://"):
+            database_url = "postgresql+psycopg://" + database_url.removeprefix("postgres://")
+        elif database_url.startswith("postgresql://"):
+            database_url = "postgresql+psycopg://" + database_url.removeprefix("postgresql://")
+        self.database_url: str = database_url
         self.secret_key: str = os.environ.get("SECRET_KEY", "dev-only-change-me")
         self.access_token_minutes: int = int(os.environ.get("ACCESS_TOKEN_MINUTES", "720"))
         self.reset_token_minutes: int = int(os.environ.get("RESET_TOKEN_MINUTES", "15"))
