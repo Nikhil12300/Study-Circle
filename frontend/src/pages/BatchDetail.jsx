@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { useAuth } from '../auth.jsx'
-import { Button, Empty, ErrorNote, Field, Loading, PageHead, fmtDate, inr, todayISO, useAsync, useSubmit } from '../ui.jsx'
+import { Button, Empty, ErrorNote, Field, Icon, Loading, PageHead, fmtDate, inr, todayISO, useAsync, useSubmit } from '../ui.jsx'
+import { AttendanceAlertsModal } from '../components/AttendanceAlertsModal.jsx'
 
 const STATUSES = [['present', 'Present'], ['absent', 'Absent'], ['late', 'Late'], ['leave', 'Leave']]
 
@@ -12,6 +13,7 @@ function AttendanceSheet({ batch }) {
   const saved = useAsync(() => api.get('/attendance', { batch_id: batch.id, on_date: date }), [batch.id, date])
   const [marks, setMarks] = useState({})
   const [done, setDone] = useState(null)
+  const [showAlerts, setShowAlerts] = useState(false)
 
   useEffect(() => {
     if (saved.data) setMarks(Object.fromEntries(saved.data.map((r) => [r.student_id, r.status])))
@@ -72,10 +74,70 @@ function AttendanceSheet({ batch }) {
               <span><b>{tally.leave}</b> on leave</span>
               {unmarked > 0 && <span><b>{unmarked}</b> not marked</span>}
             </div>
-            <Button busy={busy} onClick={submit} disabled={Object.keys(marks).length === 0}>Save attendance</Button>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {(tally.absent > 0 || tally.late > 0) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowAlerts(true)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    color: '#10b981',
+                    borderColor: '#10b981',
+                    fontSize: '0.82rem',
+                  }}
+                  title="Preview & Send WhatsApp Alerts to Absent/Late Students"
+                >
+                  <Icon name="whatsapp" size={15} />
+                  <span>WhatsApp Alerts ({tally.absent + tally.late})</span>
+                </button>
+              )}
+              <Button busy={busy} onClick={submit} disabled={Object.keys(marks).length === 0}>
+                Save attendance
+              </Button>
+            </div>
           </div>
-          {done && <div className="note note-ok" role="status">{done}</div>}
+          {done && (
+            <div
+              className="note note-ok"
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}
+              role="status"
+            >
+              <span>{done}</span>
+              {(tally.absent > 0 || tally.late > 0) && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowAlerts(true)}
+                  style={{
+                    padding: '4px 12px',
+                    fontSize: '0.80rem',
+                    color: '#047857',
+                    borderColor: '#a7f3d0',
+                    background: '#f0fdf4',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Icon name="whatsapp" size={15} />
+                  <span>📲 WhatsApp & SMS Alerts ({tally.absent + tally.late})</span>
+                </button>
+              )}
+            </div>
+          )}
           <ErrorNote error={error} />
+
+          {showAlerts && (
+            <AttendanceAlertsModal
+              batchId={batch.id}
+              date={date}
+              onClose={() => setShowAlerts(false)}
+            />
+          )}
         </>
       )}
     </div>

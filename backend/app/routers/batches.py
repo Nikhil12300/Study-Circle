@@ -16,6 +16,7 @@ from ..services import (batch_out, enrollment_counts, faculty_profile_for, get_o
 router = APIRouter(prefix="/batches", tags=["batches"])
 FACULTY = m.Role.faculty.value
 STUDENT = m.Role.student.value
+PARENT = m.Role.parent.value
 
 
 def load_batch(db: Session, user: m.User, batch_id: int) -> m.Batch:
@@ -26,7 +27,7 @@ def load_batch(db: Session, user: m.User, batch_id: int) -> m.Batch:
         fp = faculty_profile_for(db, user)
         if not fp or b.faculty_id != fp.id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Batch not found")
-    elif user.role == STUDENT:
+    elif user.role in (STUDENT, PARENT):
         sp = student_profile_for(db, user)
         enrolled = db.scalar(select(m.Enrollment.id).where(m.Enrollment.batch_id == b.id, m.Enrollment.student_id == (sp.id if sp else -1)))
         if not enrolled:

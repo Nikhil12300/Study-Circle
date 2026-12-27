@@ -20,6 +20,7 @@ from .security import decode_access_token
 bearer = HTTPBearer(auto_error=False)
 
 ADMIN_ROLES = (Role.super_admin.value, Role.branch_admin.value)
+STUDENT_ROLES = (Role.student.value, Role.parent.value)
 
 
 def get_current_user(

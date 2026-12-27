@@ -10,7 +10,13 @@ from .. import schemas as s
 from ..database import get_db
 from ..deps import ADMIN_ROLES, ensure_branch, read_branch, require_roles, write_branch
 from ..security import hash_password
-from ..services import email_taken, faculty_out, faculty_profile_for, get_or_404
+from ..services import (
+    email_taken,
+    faculty_out,
+    faculty_profile_for,
+    generate_employee_code,
+    get_or_404,
+)
 
 router = APIRouter(prefix="/faculty", tags=["faculty"])
 FACULTY = m.Role.faculty.value
@@ -22,13 +28,20 @@ def create_faculty(body: s.FacultyIn, user: m.User = Depends(require_roles(*ADMI
     branch = get_or_404(db, m.Branch, branch_id, "Branch")
     if email_taken(db, body.email):
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
-    seq = db.scalar(select(func.count()).select_from(m.FacultyProfile).where(m.FacultyProfile.branch_id == branch_id)) + 1
     u = m.User(email=body.email.lower(), password_hash=hash_password(body.password), full_name=body.full_name,
                phone=body.phone, role=FACULTY, branch_id=branch_id)
-    p = m.FacultyProfile(user=u, branch_id=branch_id, employee_code=f"{branch.code}-F{seq:03d}",
+    emp_code = generate_employee_code(db, branch)
+    p = m.FacultyProfile(user=u, branch_id=branch_id, employee_code=emp_code,
                          subjects=body.subjects, qualification=body.qualification)
     db.add_all([u, p])
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        emp_code = generate_employee_code(db, branch)
+        p.employee_code = emp_code
+        db.add_all([u, p])
+        db.commit()
     return faculty_out(p)
 
 

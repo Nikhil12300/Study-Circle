@@ -1,36 +1,101 @@
-# docker compose up --build
-# Needs a .env file next to this one (copy .env.example). Then create the first admin:
-#   docker compose run --rm api python -m app.create_superadmin you@example.com "Your Name"
+# Production Docker Compose for Study Circle ERP
+# Usage:
+#   1. Copy .env.example to .env and configure secrets:
+#        cp .env.example .env
+#   2. Build and start containers:
+#        docker compose up -d --build
+#   3. Check status:
+#        docker compose ps
+#        docker compose logs -f
+
 services:
   db:
     image: postgres:16-alpine
+    container_name: studycircle_db
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: studycircle
-      POSTGRES_USER: study
+      POSTGRES_DB: ${POSTGRES_DB:-studycircle}
+      POSTGRES_USER: ${POSTGRES_USER:-study}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./scripts/db-backups:/backups
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U study -d studycircle"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-study} -d ${POSTGRES_DB:-studycircle}"]
       interval: 5s
+      timeout: 5s
       retries: 10
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - studycircle_net
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: studycircle_api
+    restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://study:${DB_PASSWORD}@db:5432/studycircle
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-study}:${DB_PASSWORD}@db:5432/${POSTGRES_DB:-studycircle}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
-      APP_ENV: production
+      APP_ENV: ${APP_ENV:-production}
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-720}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:8080,http://localhost:5173}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-false}
+      INITIAL_SUPERADMIN_EMAIL: ${INITIAL_SUPERADMIN_EMAIL:-}
+      INITIAL_SUPERADMIN_PASSWORD: ${INITIAL_SUPERADMIN_PASSWORD:-}
+      INITIAL_SUPERADMIN_NAME: ${INITIAL_SUPERADMIN_NAME:-Central HQ Administrator}
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - studycircle_net
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: studycircle_web
+    restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - studycircle_net
 
 volumes:
   pgdata:
+    name: studycircle_pgdata
+
+networks:
+  studycircle_net:
+    name: studycircle_network
